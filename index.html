@@ -749,6 +749,10 @@
         <label>Backtest Start Capital ($)</label>
         <input type="number" id="pBtCapital" value="10000" min="100" step="500" />
       </div>
+      <div class="p-item">
+        <label>Trading Fee per Trade (%)</label>
+        <input type="number" id="pFeePct" value="0.1" min="0" max="2" step="0.05" />
+      </div>
       <div class="checkbox-row">
         <input type="checkbox" id="pTrendGuard" />
         <label for="pTrendGuard" style="margin:0; cursor:pointer;">Enable 200-SMA Trend Guard (-5% if &gt;60%)</label>
@@ -964,17 +968,30 @@ function initCoinSelect() {
   sel.value = state.coin;
 }
 
+function numOr(id, fallback) {
+  const raw = parseFloat(el(id).value);
+  return Number.isFinite(raw) ? raw : fallback;
+}
+
 function getParams() {
+  const zMin = numOr("pZMin", -0.5);
+  const zMaxRaw = numOr("pZMax", 5.0);
+  const zMax = zMaxRaw > zMin + 0.1 ? zMaxRaw : zMin + 0.5;
+  const minTarget = Math.max(0, Math.min(50, numOr("pMinTarget", 5)));
+  const maxTargetRaw = Math.max(50, Math.min(100, numOr("pMaxTarget", 95)));
+  const maxTarget = Math.max(minTarget, maxTargetRaw);
+  const gsRaw = parseInt(el("pGridSteps").value, 10);
   return {
-    gridSteps: Math.max(5, Math.min(50, parseInt(el("pGridSteps").value, 10) || 20)),
-    zMin: parseFloat(el("pZMin").value) || -0.5,
-    zMax: parseFloat(el("pZMax").value) || 5.0,
-    maxTarget: Math.max(50, Math.min(100, parseFloat(el("pMaxTarget").value) || 95)),
-    minTarget: Math.max(0, Math.min(50, parseFloat(el("pMinTarget").value) || 5)),
-    curvePower: Math.max(0.5, Math.min(3.0, parseFloat(el("pCurvePower").value) || 1.0)),
-    driftPct: Math.max(0.2, Math.min(10.0, parseFloat(el("pDrift").value) || 1.5)),
+    gridSteps: Math.max(5, Math.min(50, Number.isFinite(gsRaw) ? gsRaw : 20)),
+    zMin,
+    zMax,
+    maxTarget,
+    minTarget,
+    curvePower: Math.max(0.5, Math.min(3.0, numOr("pCurvePower", 1.0))),
+    driftPct: Math.max(0.2, Math.min(10.0, numOr("pDrift", 1.5))),
     startDate: el("pStartDate").value || "2020-01-01",
-    btCapitalUsd: Math.max(100, parseFloat(el("pBtCapital").value) || 10000),
+    btCapitalUsd: Math.max(100, numOr("pBtCapital", 10000)),
+    feePct: Math.max(0, Math.min(2.0, numOr("pFeePct", 0.1))),
     useTrendGuard: el("pTrendGuard").checked
   };
 }
@@ -1100,7 +1117,7 @@ function buildIndicatorSeries(rows, p) {
     const d1 = mcap - mcapMean;
     mcapMean += d1 / mcapCount;
     mcapM2 += d1 * (mcap - mcapMean);
-    const stdMcap = mcapCount > 1 ? Math.sqrt(mcapM2 / (mcapCount - 1)) : 0;
+    const stdMcap = mcapCount > 1 ? Math.sqrt(mcapM2 / mcapCount) : 0;
     const Z = stdMcap > 0 ? (mcap - realCap) / stdMcap : 0;
 
     rpRawBuf.push(rpRaw);
@@ -1111,7 +1128,7 @@ function buildIndicatorSeries(rows, p) {
     const d2 = price - prMean;
     prMean += d2 / prCount;
     prM2 += d2 * (price - prMean);
-    const stdPr = prCount > 1 ? Math.sqrt(prM2 / (prCount - 1)) : 0;
+    const stdPr = prCount > 1 ? Math.sqrt(prM2 / prCount) : 0;
 
     priceBuf200.push(price);
     sum200 += price;
@@ -1156,15 +1173,19 @@ function runBacktest(series, p) {
   const eqStrat = [];
   const eqHodl = [];
   let startPrice = null;
+  let effectiveStart = p.startDate;
   let hodlQty = 0;
   let peakStrat = 0, maxDd = 0;
   let peakHodl = 0, maxHodlDd = 0;
+  let totalFeesUsd = 0;
+  const feeRate = (p.feePct || 0) / 100;
 
   for (let i = 0; i < series.length; i++) {
     const s = series[i];
     if (s.t < p.startDate) continue;
     if (startPrice === null) {
       startPrice = s.p;
+      effectiveStart = s.t;
       hodlQty = p.btCapitalUsd / startPrice;
     }
 
@@ -1181,20 +1202,26 @@ function runBacktest(series, p) {
       if (diff > 0) {
         const execCash = Math.min(diff, cash);
         if (execCash >= 10) {
-          const units = execCash / s.p;
+          const fee = execCash * feeRate;
+          const netCash = execCash - fee;
+          const units = netCash / s.p;
           qty += units;
           cash -= execCash;
+          totalFeesUsd += fee;
           buys += 1;
-          trades.push({ t: s.t, type: "BUY", Z: s.Z, p: s.p, amtUsd: execCash, units, target, left: qty });
+          trades.push({ t: s.t, type: "BUY", Z: s.Z, p: s.p, amtUsd: execCash, feeUsd: fee, units, target, left: qty });
         }
       } else if (diff < 0 && qty > 0.00001) {
         const execUnits = Math.min(Math.abs(diff) / s.p, qty);
-        const execCash = execUnits * s.p;
-        if (execCash >= 10) {
+        const grossCash = execUnits * s.p;
+        if (grossCash >= 10) {
+          const fee = grossCash * feeRate;
+          const netCash = grossCash - fee;
           qty = Math.max(0, qty - execUnits);
-          cash += execCash;
+          cash += netCash;
+          totalFeesUsd += fee;
           sells += 1;
-          trades.push({ t: s.t, type: "TRIM", Z: s.Z, p: s.p, amtUsd: execCash, units: execUnits, target, left: qty });
+          trades.push({ t: s.t, type: "TRIM", Z: s.Z, p: s.p, amtUsd: grossCash, feeUsd: fee, units: execUnits, target, left: qty });
         }
       }
     }
@@ -1223,7 +1250,7 @@ function runBacktest(series, p) {
   const netProfit = finalWealth - p.btCapitalUsd;
   const roi = (netProfit / p.btCapitalUsd) * 100;
   const hodlRoi = startPrice ? ((last.p - startPrice) / startPrice) * 100 : 0;
-  return { cash, qty, finalWealth, netProfit, roi, hodlRoi, buys, sells, trades, maxDd, maxHodlDd, eqDates, eqStrat, eqHodl };
+  return { cash, qty, finalWealth, netProfit, roi, hodlRoi, buys, sells, trades, maxDd, maxHodlDd, eqDates, eqStrat, eqHodl, effectiveStart, totalFeesUsd };
 }
 
 function zoneName(z, p) {
@@ -1369,17 +1396,18 @@ function recomputeAndRender() {
 
   // Run Backtest
   const bt = runBacktest(state.series, p);
-  el("btWindowLabel").textContent = `From ${p.startDate}`;
-  el("btInit").textContent = `$${p.btCapitalUsd.toLocaleString("en-US")}`;
-  el("btFinal").textContent = `$${bt.finalWealth.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+  const effNote = bt.effectiveStart > p.startDate ? `From ${bt.effectiveStart} (coin start)` : `From ${bt.effectiveStart}`;
+  el("btWindowLabel").textContent = `${effNote} • Fee ${p.feePct}%`;
+  el("btInit").textContent = fmtMoney(p.btCapitalUsd);
+  el("btFinal").textContent = fmtMoney(bt.finalWealth);
   el("btRoi").innerHTML = `<span class="${bt.roi >= 0 ? "pos" : "neg"}">${bt.roi >= 0 ? "+" : ""}${bt.roi.toFixed(1)}%</span>`;
   el("btHodl").innerHTML = `<span class="${bt.hodlRoi >= 0 ? "pos" : "neg"}">${bt.hodlRoi >= 0 ? "+" : ""}${bt.hodlRoi.toFixed(1)}%</span>`;
   el("btOrders").textContent = `${bt.buys} / ${bt.sells}`;
   el("btMaxDd").textContent = `-${bt.maxDd.toFixed(1)}%`;
   el("btHodlDd").textContent = `HODL: -${bt.maxHodlDd.toFixed(1)}%`;
-  el("btCashLeft").textContent = `$${bt.cash.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+  el("btCashLeft").textContent = fmtMoney(bt.cash);
   el("btCoinLeft").textContent = `${bt.qty.toFixed(4)} ${sym}`;
-  el("eqWindowNote").textContent = `From ${p.startDate} • Start $${p.btCapitalUsd.toLocaleString("en-US")}`;
+  el("eqWindowNote").textContent = `${effNote} • Start ${fmtMoney(p.btCapitalUsd)} • Fees Paid: ${fmtMoney(bt.totalFeesUsd)}`;
 
   // Recent Executed Rebalances Table
   const recent = bt.trades.slice(-15).reverse();
@@ -1389,8 +1417,8 @@ function recomputeAndRender() {
         <td>${tr.t}</td>
         <td><span class="badge-sm ${tr.type === "BUY" ? "b-buy" : "b-trim"}">${tr.type}</span></td>
         <td>${tr.Z.toFixed(2)}</td>
-        <td>$${tr.p.toLocaleString("en-US", { maximumFractionDigits: tr.p < 1 ? 4 : 0 })}</td>
-        <td>$${tr.amtUsd.toLocaleString("en-US", { maximumFractionDigits: 0 })}</td>
+        <td>${fmtMoney(tr.p)}</td>
+        <td>${fmtMoney(tr.amtUsd)}</td>
       </tr>
     `).join("")
     : `<tr><td colspan="5" style="color:var(--muted);text-align:center;">No rebalances in window.</td></tr>`;
@@ -1431,6 +1459,7 @@ function recomputeAndRender() {
   renderZChart(state.series, p);
   renderEquityChart(bt, p);
   renderCompareMatrix(state.series, p, bt);
+  saveUserPrefs();
 }
 
 function sliceByRange(series, p) {
@@ -1577,7 +1606,7 @@ function renderPriceChart(series, trades, projBuyPrice, projTrimPrice, nextDownZ
             label(ctx) {
               if (ctx.dataset.type === "scatter" && ctx.raw?.meta) {
                 const m = ctx.raw.meta;
-                return `${m.type} | Z: ${m.Z.toFixed(2)} | Target: ${m.target.toFixed(1)}% | Amt: $${m.amtUsd.toFixed(0)} | Qty: ${m.units.toFixed(5)} ${sym}`;
+                return `${m.type} | Z: ${m.Z.toFixed(2)} | Target: ${m.target.toFixed(1)}% | Amt: ${fmtMoney(m.amtUsd)} | Qty: ${m.units.toFixed(5)} ${sym}`;
               }
               const v = ctx.parsed.y;
               const prefix = state.currency === "INR" ? "₹" : "$";
@@ -1796,7 +1825,7 @@ function renderCompareMatrix(series, p, currentBt) {
           <strong>${r.name}</strong> ${badges.join(" ")}
           <span class="preset-meta">G:${c.gridSteps} | Z:[${c.zMin},${c.zMax}] | ${c.maxTarget}/${c.minTarget}% | P:${c.curvePower} | D:±${c.driftPct}%${c.useTrendGuard ? " | 200-SMA" : ""}</span>
         </td>
-        <td class="gold-txt"><strong>$${res.finalWealth.toLocaleString("en-US", { maximumFractionDigits: 0 })}</strong></td>
+        <td class="gold-txt"><strong>${fmtMoney(res.finalWealth)}</strong></td>
         <td class="${res.roi >= 0 ? "pos" : "neg"}"><strong>${res.roi >= 0 ? "+" : ""}${res.roi.toFixed(1)}%</strong></td>
         <td class="${diffHodl >= 0 ? "pos" : "neg"}">${diffHodl >= 0 ? "+" : ""}${diffHodl.toFixed(1)}%</td>
         <td class="neg">-${res.maxDd.toFixed(1)}%</td>
@@ -1812,6 +1841,71 @@ function renderCompareMatrix(series, p, currentBt) {
       if (item) applyParamsToUI(item.cfg);
     });
   });
+}
+
+
+const STORAGE_KEY = "vg_rebalance_state_v1";
+
+function saveUserPrefs() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      coin: state.coin,
+      currency: state.currency,
+      inputMode: state.inputMode,
+      freshCapital: el("freshCapitalInput").value,
+      cashInput: el("cashInput").value,
+      coinQtyInput: el("coinQtyInput").value,
+      pGridSteps: el("pGridSteps").value,
+      pZMin: el("pZMin").value,
+      pZMax: el("pZMax").value,
+      pMaxTarget: el("pMaxTarget").value,
+      pMinTarget: el("pMinTarget").value,
+      pCurvePower: el("pCurvePower").value,
+      pDrift: el("pDrift").value,
+      pStartDate: el("pStartDate").value,
+      pBtCapital: el("pBtCapital").value,
+      pFeePct: el("pFeePct").value,
+      pTrendGuard: el("pTrendGuard").checked,
+      customSnapshots: state.customSnapshots
+    }));
+  } catch (_) {}
+}
+
+function loadUserPrefs() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    const s = JSON.parse(raw);
+    if (s.coin && COINS.some(c => c.id === s.coin)) state.coin = s.coin;
+    if (s.currency === "INR" || s.currency === "USD") state.currency = s.currency;
+    if (s.inputMode === "fresh" || s.inputMode === "existing") state.inputMode = s.inputMode;
+    const setIf = (id, val) => { if (val !== undefined && val !== null && val !== "") el(id).value = val; };
+    setIf("freshCapitalInput", s.freshCapital);
+    setIf("cashInput", s.cashInput);
+    setIf("coinQtyInput", s.coinQtyInput);
+    setIf("pGridSteps", s.pGridSteps);
+    setIf("pZMin", s.pZMin);
+    setIf("pZMax", s.pZMax);
+    setIf("pMaxTarget", s.pMaxTarget);
+    setIf("pMinTarget", s.pMinTarget);
+    setIf("pCurvePower", s.pCurvePower);
+    setIf("pDrift", s.pDrift);
+    setIf("pStartDate", s.pStartDate);
+    setIf("pBtCapital", s.pBtCapital);
+    setIf("pFeePct", s.pFeePct);
+    if (typeof s.pTrendGuard === "boolean") el("pTrendGuard").checked = s.pTrendGuard;
+    if (Array.isArray(s.customSnapshots)) state.customSnapshots = s.customSnapshots;
+
+    // Sync toggle UI
+    el("coinSelect").value = state.coin;
+    el("coinQtyLabel").textContent = `Current ${state.coin.toUpperCase()} Holdings (Qty)`;
+    el("freshCapLabel").textContent = `Total Capital to Deploy (${state.currency === "INR" ? "₹" : "$"})`;
+    el("cashInputLabel").textContent = `Cash Balance Available (${state.currency === "INR" ? "₹" : "$"})`;
+    [...el("currencyToggle").querySelectorAll("button")].forEach(b => b.classList.toggle("active", b.dataset.cur === state.currency));
+    [...el("inputModeToggle").querySelectorAll("button")].forEach(b => b.classList.toggle("active", b.dataset.mode === state.inputMode));
+    el("freshModeWrap").style.display = state.inputMode === "fresh" ? "block" : "none";
+    el("existingModeWrap").style.display = state.inputMode === "existing" ? "block" : "none";
+  } catch (_) {}
 }
 
 // Event Listeners
@@ -1873,7 +1967,7 @@ function bindEvents() {
   });
 
   ["freshCapitalInput", "cashInput", "coinQtyInput", "pGridSteps", "pZMin", "pZMax",
-   "pMaxTarget", "pMinTarget", "pCurvePower", "pDrift", "pStartDate", "pBtCapital", "pTrendGuard"]
+   "pMaxTarget", "pMinTarget", "pCurvePower", "pDrift", "pStartDate", "pBtCapital", "pFeePct", "pTrendGuard"]
     .forEach(id => {
       el(id).addEventListener("input", recomputeAndRender);
       el(id).addEventListener("change", recomputeAndRender);
@@ -1913,12 +2007,14 @@ function bindEvents() {
     el("pDrift").value = 1.5;
     el("pStartDate").value = "2020-01-01";
     el("pBtCapital").value = 10000;
+    el("pFeePct").value = 0.1;
     el("pTrendGuard").checked = false;
     recomputeAndRender();
   });
 }
 
 initCoinSelect();
+loadUserPrefs();
 bindEvents();
 loadCoinData(state.coin);
 </script>
