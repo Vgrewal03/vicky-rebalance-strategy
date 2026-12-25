@@ -1,0 +1,1926 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vicky Grewal Rebalance Strategy — MVRV-Z Multi-Fractional Grid</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
+  <style>
+    :root {
+      --bg: #070a0f;
+      --bg-card: #0d121b;
+      --bg-elev: #121a27;
+      --border: #1e293b;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --teal: #14b8a6;
+      --teal-soft: rgba(20, 184, 166, 0.14);
+      --green: #22c55e;
+      --red: #ef4444;
+      --red-soft: rgba(239, 68, 68, 0.14);
+      --gold: #f59e0b;
+      --gold-soft: rgba(245, 158, 11, 0.14);
+      --blue: #38bdf8;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: radial-gradient(circle at top right, #0f1d2d 0%, var(--bg) 42%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.45;
+      padding: 16px;
+    }
+
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 18px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-badge {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--teal), #0284c7);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 16px;
+      color: #031317;
+      letter-spacing: -0.5px;
+      flex-shrink: 0;
+    }
+    .brand h1 {
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: -0.2px;
+    }
+    .brand p {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .header-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .select-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    select, input[type="number"], input[type="date"] {
+      background: var(--bg-elev);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 8px 12px;
+      font-size: 0.88rem;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    select:focus, input:focus { border-color: var(--teal); }
+    .coin-select {
+      min-width: 195px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .seg-toggle {
+      display: inline-flex;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 3px;
+    }
+    .seg-toggle button {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 5px 11px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .seg-toggle button.active {
+      background: var(--teal);
+      color: #041b18;
+    }
+    .status-pill {
+      font-size: 0.74rem;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+    }
+    .status-dot.loading { background: var(--gold); box-shadow: 0 0 8px var(--gold); }
+    .status-dot.err { background: var(--red); box-shadow: 0 0 8px var(--red); }
+
+    /* Top Grid: Inputs + Action Verdict */
+    .top-grid {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 960px) {
+      .top-grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+    .card-title {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--muted);
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .input-group {
+      margin-bottom: 12px;
+    }
+    .input-group label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+    .input-group input {
+      width: 100%;
+      font-size: 1rem;
+      font-weight: 600;
+      padding: 10px 12px;
+    }
+    .mode-hint {
+      font-size: 0.74rem;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    /* Action Verdict Banner */
+    .verdict-box {
+      border-radius: 12px;
+      padding: 16px 18px;
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .verdict-box.buy {
+      background: linear-gradient(135deg, rgba(20, 184, 166, 0.16), rgba(16, 185, 129, 0.06));
+      border-color: rgba(20, 184, 166, 0.45);
+    }
+    .verdict-box.trim {
+      background: linear-gradient(135deg, rgba(239, 68, 68, 0.16), rgba(220, 38, 38, 0.06));
+      border-color: rgba(239, 68, 68, 0.45);
+    }
+    .verdict-box.hold {
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.14), rgba(245, 158, 11, 0.04));
+      border-color: rgba(245, 158, 11, 0.35);
+    }
+    .verdict-tag {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.8px;
+      padding: 3px 9px;
+      border-radius: 6px;
+      margin-bottom: 4px;
+      text-transform: uppercase;
+    }
+    .verdict-box.buy .verdict-tag { background: var(--teal); color: #031f1b; }
+    .verdict-box.trim .verdict-tag { background: var(--red); color: #fff; }
+    .verdict-box.hold .verdict-tag { background: var(--gold); color: #1c1300; }
+    .verdict-main {
+      font-size: 1.55rem;
+      font-weight: 800;
+      letter-spacing: -0.4px;
+    }
+    .verdict-sub {
+      font-size: 0.84rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .allocation-bar-wrap {
+      min-width: 210px;
+      flex: 1;
+      max-width: 300px;
+    }
+    .alloc-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.76rem;
+      margin-bottom: 5px;
+      color: var(--muted);
+    }
+    .alloc-bar {
+      height: 10px;
+      border-radius: 999px;
+      background: #1e293b;
+      overflow: hidden;
+      display: flex;
+    }
+    .alloc-coin { background: var(--teal); transition: width 0.25s; }
+    .alloc-cash { background: var(--gold); transition: width 0.25s; }
+
+    /* KPIs */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+    @media (max-width: 680px) {
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    .kpi {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .kpi-label { font-size: 0.72rem; color: var(--muted); }
+    .kpi-val { font-size: 1.05rem; font-weight: 700; margin-top: 2px; }
+    .kpi-sub { font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
+    .pos { color: var(--green); }
+    .neg { color: var(--red); }
+    .teal-txt { color: var(--teal); }
+    .gold-txt { color: var(--gold); }
+
+    /* Projection Steps */
+    .proj-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 12px;
+    }
+    @media (max-width: 680px) {
+      .proj-grid { grid-template-columns: 1fr; }
+    }
+    .proj-card {
+      border-radius: 10px;
+      padding: 12px 14px;
+      border: 1px dashed var(--border);
+      background: rgba(15, 23, 42, 0.55);
+    }
+    .proj-card.buy-step { border-color: rgba(20, 184, 166, 0.55); }
+    .proj-card.trim-step { border-color: rgba(239, 68, 68, 0.55); }
+    .proj-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.76rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .proj-price { font-size: 1.18rem; font-weight: 800; }
+    .proj-meta { font-size: 0.78rem; color: var(--muted); margin-top: 4px; }
+
+    /* Charts */
+    .chart-card { margin-bottom: 16px; }
+    .chart-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .chart-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .chart-box {
+      position: relative;
+      height: 360px;
+      width: 100%;
+    }
+    .chart-box-sm {
+      position: relative;
+      height: 220px;
+      width: 100%;
+    }
+    @media (max-width: 680px) {
+      .chart-box { height: 270px; }
+      .chart-box-sm { height: 190px; }
+    }
+
+    /* Parameters */
+    details.params-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 16px;
+    }
+    details.params-card summary {
+      padding: 14px 16px;
+      cursor: pointer;
+      font-size: 0.88rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      list-style: none;
+    }
+    details.params-card summary::-webkit-details-marker { display: none; }
+    .params-body {
+      padding: 0 16px 16px;
+      border-top: 1px solid var(--border);
+      padding-top: 14px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px;
+    }
+    .p-item label {
+      display: block;
+      font-size: 0.74rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .p-item input[type="number"], .p-item input[type="date"] {
+      width: 100%;
+      padding: 7px 10px;
+      font-size: 0.88rem;
+    }
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-top: 18px;
+      font-size: 0.82rem;
+    }
+    .checkbox-row input { width: 16px; height: 16px; accent-color: var(--teal); cursor: pointer; }
+    .reset-btn {
+      background: var(--bg-elev);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 0.76rem;
+      cursor: pointer;
+    }
+    .reset-btn:hover { border-color: var(--teal); }
+
+    /* Bottom Two Columns: Grid Table + Backtest Summary */
+    .bottom-grid {
+      display: grid;
+      grid-template-columns: 1.25fr 0.75fr;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 960px) {
+      .bottom-grid { grid-template-columns: 1fr; }
+    }
+    .table-scroll {
+      max-height: 390px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.81rem;
+    }
+    th {
+      position: sticky;
+      top: 0;
+      background: #101723;
+      color: var(--muted);
+      text-align: left;
+      padding: 9px 10px;
+      font-weight: 600;
+      border-bottom: 1px solid var(--border);
+      z-index: 1;
+    }
+    td {
+      padding: 7px 10px;
+      border-bottom: 1px solid rgba(30, 41, 59, 0.55);
+    }
+    tr.row-active {
+      background: rgba(245, 158, 11, 0.16);
+      font-weight: 700;
+    }
+    tr.row-next-buy { background: rgba(20, 184, 166, 0.14); }
+    tr.row-next-trim { background: rgba(239, 68, 68, 0.14); }
+    .badge-sm {
+      font-size: 0.66rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 5px;
+      text-transform: uppercase;
+    }
+    .b-active { background: var(--gold); color: #1b1200; }
+    .b-buy { background: var(--teal); color: #02201b; }
+    .b-trim { background: var(--red); color: #fff; }
+
+    /* Error banner */
+    .notice-banner {
+      display: none;
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fecaca;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 0.83rem;
+      margin-bottom: 14px;
+    }
+    .notice-banner.show { display: block; }
+
+
+    .btn-primary {
+      background: var(--teal);
+      color: #031f1b;
+      border: none;
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    .btn-primary:hover { opacity: 0.9; }
+    .btn-ghost {
+      background: var(--bg-elev);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-ghost:hover { border-color: var(--teal); color: var(--teal); }
+    .preset-meta { font-size: 0.72rem; color: var(--muted); display:block; margin-top:2px; }
+    .b-win { background: #16a34a; color: #fff; }
+    .b-safe { background: #0284c7; color: #fff; }
+    .b-custom { background: #a855f7; color: #fff; }
+
+    footer {
+      text-align: center;
+      font-size: 0.74rem;
+      color: var(--muted);
+      padding: 12px 6px 20px;
+    }
+    footer strong { color: var(--text); }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="brand">
+      <div class="brand-badge">VG</div>
+      <div>
+        <h1>Vicky Grewal Rebalance Strategy</h1>
+        <p>Live MVRV-Z Multi-Fractional Dynamic Grid Calculator & Chart &bull; 40 Free On-Chain Coins</p>
+      </div>
+    </div>
+    <div class="header-controls">
+      <div class="select-wrap">
+        <select id="coinSelect" class="coin-select" aria-label="Select Coin"></select>
+      </div>
+      <div class="seg-toggle" id="currencyToggle">
+        <button data-cur="INR" class="active">INR ₹</button>
+        <button data-cur="USD">USD $</button>
+      </div>
+      <span class="status-pill" id="statusPill">
+        <span class="status-dot loading" id="statusDot"></span>
+        <span id="statusText">Loading data...</span>
+      </span>
+    </div>
+  </header>
+
+  <div class="notice-banner" id="errorBanner"></div>
+
+  <!-- Top Section: User Portfolio Input + Live Verdict -->
+  <div class="top-grid">
+    <div class="card">
+      <div class="card-title">
+        <span>Your Portfolio Input</span>
+        <div class="seg-toggle" id="inputModeToggle">
+          <button data-mode="fresh" class="active">Total Capital</button>
+          <button data-mode="existing">Holdings</button>
+        </div>
+      </div>
+
+      <div id="freshModeWrap">
+        <div class="input-group">
+          <label>
+            <span id="freshCapLabel">Total Capital to Deploy (₹)</span>
+            <span class="teal-txt">Fresh Entry</span>
+          </label>
+          <input type="number" id="freshCapitalInput" value="100000" min="100" step="1000" />
+          <div class="mode-hint">Shows exact coin vs cash split to enter today based on live Z-Score.</div>
+        </div>
+      </div>
+
+      <div id="existingModeWrap" style="display:none;">
+        <div class="input-group">
+          <label>
+            <span id="cashInputLabel">Cash Balance Available (₹)</span>
+          </label>
+          <input type="number" id="cashInput" value="50000" min="0" step="500" />
+        </div>
+        <div class="input-group">
+          <label>
+            <span id="coinQtyLabel">Current BTC Holdings (Qty)</span>
+            <span id="coinValueHint" class="gold-txt"></span>
+          </label>
+          <input type="number" id="coinQtyInput" value="0.01" min="0" step="0.0001" />
+        </div>
+      </div>
+
+      <div class="proj-grid" style="margin-top: 8px; grid-template-columns: 1fr;">
+        <div class="kpi" style="display:flex; justify-content:space-between; align-items:center;">
+          <div>
+            <div class="kpi-label">Total Active Portfolio</div>
+            <div class="kpi-val" id="userTotalWealth">—</div>
+          </div>
+          <div style="text-align:right;">
+            <div class="kpi-label">200-SMA Trend Guard</div>
+            <div class="kpi-val" id="smaStatus" style="font-size:0.9rem;">—</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>Today's Rebalance Signal</span>
+        <span id="lastDateLabel" style="font-size:0.74rem; color:var(--muted);">—</span>
+      </div>
+
+      <div class="verdict-box hold" id="verdictBox">
+        <div>
+          <span class="verdict-tag" id="verdictTag">CALCULATING</span>
+          <div class="verdict-main" id="verdictMain">—</div>
+          <div class="verdict-sub" id="verdictSub">Fetching live MVRV-Z from CoinMetrics...</div>
+        </div>
+        <div class="allocation-bar-wrap">
+          <div class="alloc-labels">
+            <span id="allocTargetLeft">Target Coin: —%</span>
+            <span id="allocTargetRight">Cash: —%</span>
+          </div>
+          <div class="alloc-bar">
+            <div class="alloc-coin" id="allocCoinBar" style="width:50%;"></div>
+            <div class="alloc-cash" id="allocCashBar" style="width:50%;"></div>
+          </div>
+          <div class="alloc-labels" style="margin-top:5px;">
+            <span id="allocActualLabel">Current: —</span>
+            <span id="allocDriftLabel">Drift: —</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="kpi-label">Live Price</div>
+          <div class="kpi-val" id="kpiPrice">—</div>
+          <div class="kpi-sub" id="kpiPriceAlt">—</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">MVRV-Z Score</div>
+          <div class="kpi-val teal-txt" id="kpiZ">—</div>
+          <div class="kpi-sub" id="kpiZone">—</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">MVRV Ratio</div>
+          <div class="kpi-val gold-txt" id="kpiMvrv">—</div>
+          <div class="kpi-sub" id="kpiRealPrice">RP: —</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Active Grid Step</div>
+          <div class="kpi-val" id="kpiStep">—</div>
+          <div class="kpi-sub" id="kpiStepSize">ΔZ: —</div>
+        </div>
+      </div>
+
+      <div class="proj-grid">
+        <div class="proj-card buy-step">
+          <div class="proj-head">
+            <span class="teal-txt">▼ NEXT BUY REBALANCE</span>
+            <span id="nextBuyZ">Z: —</span>
+          </div>
+          <div class="proj-price teal-txt" id="nextBuyPrice">—</div>
+          <div class="proj-meta" id="nextBuyMeta">Enter capital/holdings to see exact order size.</div>
+        </div>
+        <div class="proj-card trim-step">
+          <div class="proj-head">
+            <span class="neg">▲ NEXT TRIM REBALANCE</span>
+            <span id="nextTrimZ">Z: —</span>
+          </div>
+          <div class="proj-price neg" id="nextTrimPrice">—</div>
+          <div class="proj-meta" id="nextTrimMeta">Enter capital/holdings to see exact order size.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Price Chart -->
+  <div class="card chart-card">
+    <div class="chart-toolbar">
+      <div class="card-title" style="margin-bottom:0;">
+        <span id="priceChartTitle">Price &amp; Next Rebalance Trigger Levels</span>
+      </div>
+      <div class="chart-actions">
+        <div class="seg-toggle" id="rangeToggle">
+          <button data-range="1Y">1Y</button>
+          <button data-range="3Y" class="active">3Y</button>
+          <button data-range="BT">Backtest</button>
+          <button data-range="ALL">ALL</button>
+        </div>
+        <div class="seg-toggle" id="scaleToggle">
+          <button data-scale="linear" class="active">Linear</button>
+          <button data-scale="logarithmic">Log</button>
+        </div>
+      </div>
+    </div>
+    <div class="chart-box">
+      <canvas id="priceChart"></canvas>
+    </div>
+  </div>
+
+  <!-- Z-Score Sub-Chart -->
+  <div class="card chart-card">
+    <div class="chart-toolbar">
+      <div class="card-title" style="margin-bottom:0;">
+        <span>MVRV-Z Score &amp; Grid Boundaries</span>
+      </div>
+      <div class="chart-actions">
+        <div class="seg-toggle" id="metricToggle">
+          <button data-metric="z" class="active">Z-Score</button>
+          <button data-metric="mvrv">MVRV Ratio</button>
+        </div>
+      </div>
+    </div>
+    <div class="chart-box-sm">
+      <canvas id="zChart"></canvas>
+    </div>
+  </div>
+
+  <!-- Collapsible Grid Parameters (Exact Pine Script Defaults) -->
+  <details class="params-card">
+    <summary>
+      <span>Strategy &amp; Grid Settings (Pine Script Defaults — Click to Customize)</span>
+      <button type="button" class="reset-btn" id="resetDefaultsBtn">Reset Defaults</button>
+    </summary>
+    <div class="params-body">
+      <div class="p-item">
+        <label>Grid Steps (Levels)</label>
+        <input type="number" id="pGridSteps" value="20" min="5" max="50" step="1" />
+      </div>
+      <div class="p-item">
+        <label>Lowest Z-Score Floor</label>
+        <input type="number" id="pZMin" value="-0.5" step="0.1" />
+      </div>
+      <div class="p-item">
+        <label>Highest Z-Score Ceiling</label>
+        <input type="number" id="pZMax" value="5.0" step="0.1" />
+      </div>
+      <div class="p-item">
+        <label>Max Coin % (at Z &le; Min)</label>
+        <input type="number" id="pMaxTarget" value="95" min="50" max="100" step="1" />
+      </div>
+      <div class="p-item">
+        <label>Min Coin % (at Z &ge; Max)</label>
+        <input type="number" id="pMinTarget" value="5" min="0" max="50" step="1" />
+      </div>
+      <div class="p-item">
+        <label>Curve Power (1=Linear)</label>
+        <input type="number" id="pCurvePower" value="1.0" min="0.5" max="3.0" step="0.1" />
+      </div>
+      <div class="p-item">
+        <label>Drift Threshold (%)</label>
+        <input type="number" id="pDrift" value="1.5" min="0.2" max="10" step="0.1" />
+      </div>
+      <div class="p-item">
+        <label>Backtest Start Date</label>
+        <input type="date" id="pStartDate" value="2020-01-01" />
+      </div>
+      <div class="p-item">
+        <label>Backtest Start Capital ($)</label>
+        <input type="number" id="pBtCapital" value="10000" min="100" step="500" />
+      </div>
+      <div class="checkbox-row">
+        <input type="checkbox" id="pTrendGuard" />
+        <label for="pTrendGuard" style="margin:0; cursor:pointer;">Enable 200-SMA Trend Guard (-5% if &gt;60%)</label>
+      </div>
+    </div>
+  </details>
+
+  <!-- Bottom: Full Grid Table + Backtest Summary -->
+  <div class="bottom-grid">
+    <div class="card">
+      <div class="card-title">
+        <span>Multi-Fractional Grid Schedule</span>
+        <span style="font-size:0.72rem;">Highlighted: Active / Next Buy / Next Trim</span>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Z-Score</th>
+              <th>Est. Trigger Price</th>
+              <th>Target Coin %</th>
+              <th>Target Cash %</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="gridTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>Historical Backtest Summary</span>
+        <span id="btWindowLabel" style="font-size:0.72rem;">From 2020-01-01</span>
+      </div>
+      <div class="kpi-grid" style="grid-template-columns: 1fr 1fr; margin-bottom:12px;">
+        <div class="kpi">
+          <div class="kpi-label">Initial Capital</div>
+          <div class="kpi-val" id="btInit">—</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Final Portfolio</div>
+          <div class="kpi-val gold-txt" id="btFinal">—</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Strategy Net ROI</div>
+          <div class="kpi-val" id="btRoi">—</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Buy &amp; Hold ROI</div>
+          <div class="kpi-val" id="btHodl">—</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Rebalance Orders</div>
+          <div class="kpi-val" id="btOrders">—</div>
+          <div class="kpi-sub">BUY / TRIM</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Max Drawdown</div>
+          <div class="kpi-val neg" id="btMaxDd">—</div>
+          <div class="kpi-sub" id="btHodlDd">HODL: —</div>
+        </div>
+        <div class="kpi" style="grid-column: span 2; display:flex; justify-content:space-between; align-items:center;">
+          <div>
+            <div class="kpi-label">Final Cash Left</div>
+            <div class="kpi-val teal-txt" id="btCashLeft">—</div>
+          </div>
+          <div style="text-align:right;">
+            <div class="kpi-label">Final Coin Holdings</div>
+            <div class="kpi-val" id="btCoinLeft" style="font-size:0.95rem;">—</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card-title" style="margin-top:6px;">
+        <span>Recent Executed Rebalances</span>
+      </div>
+      <div class="table-scroll" style="max-height:195px;">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Action</th>
+              <th>Z</th>
+              <th>Price</th>
+              <th>Amount</th>
+            </tr>
+          </thead>
+          <tbody id="recentTradesBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Equity Curve & Multi-Setting Backtest Comparison -->
+  <div class="card chart-card" id="compareSection">
+    <div class="chart-toolbar">
+      <div class="card-title" style="margin-bottom:0;">
+        <span>Backtest Equity Curve — Strategy vs Buy &amp; Hold</span>
+      </div>
+      <div class="chart-actions">
+        <span style="font-size:0.74rem;color:var(--muted);" id="eqWindowNote">From 2020-01-01</span>
+      </div>
+    </div>
+    <div class="chart-box-sm" style="height:260px;">
+      <canvas id="equityChart"></canvas>
+    </div>
+  </div>
+
+  <div class="card chart-card">
+    <div class="chart-toolbar">
+      <div class="card-title" style="margin-bottom:0;">
+        <span>Setting Comparison Matrix (Kis Setting Se Kya Result Milta?)</span>
+      </div>
+      <div class="chart-actions">
+        <button type="button" class="btn-primary" id="saveSnapshotBtn">+ Save Current Setting</button>
+        <button type="button" class="btn-ghost" id="clearSnapshotsBtn">Clear Saved</button>
+      </div>
+    </div>
+    <div class="table-scroll" style="max-height:none;">
+      <table>
+        <thead>
+          <tr>
+            <th>Preset / Setting</th>
+            <th>Final Portfolio</th>
+            <th>Net ROI</th>
+            <th>vs Buy &amp; Hold</th>
+            <th>Max Drawdown</th>
+            <th>Orders (B/S)</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="compareTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <footer>
+    <strong>Vicky Grewal Rebalance Strategy</strong> &bull; Powered by free CoinMetrics Community API v4 (Zero TradingView, Zero API Keys) &bull; For educational &amp; portfolio-planning purposes only; not SEBI-registered financial advice.
+  </footer>
+</div>
+
+<script>
+// 40 Verified Free On-Chain Coins on CoinMetrics Community API v4
+const COINS = [
+  { id: "btc", name: "Bitcoin", cat: "Major" },
+  { id: "eth", name: "Ethereum", cat: "Major" },
+  { id: "xrp", name: "XRP", cat: "Major" },
+  { id: "doge", name: "Dogecoin", cat: "Major" },
+  { id: "ada", name: "Cardano", cat: "Major" },
+  { id: "ltc", name: "Litecoin", cat: "Major" },
+  { id: "bch", name: "Bitcoin Cash", cat: "Major" },
+  { id: "link", name: "Chainlink", cat: "DeFi / Infra" },
+  { id: "uni", name: "Uniswap", cat: "DeFi / Infra" },
+  { id: "aave", name: "Aave", cat: "DeFi / Infra" },
+  { id: "qnt", name: "Quant", cat: "DeFi / Infra" },
+  { id: "icp", name: "Internet Computer", cat: "Layer 1" },
+  { id: "algo", name: "Algorand", cat: "Layer 1" },
+  { id: "xlm", name: "Stellar", cat: "Layer 1" },
+  { id: "etc", name: "Ethereum Classic", cat: "Layer 1" },
+  { id: "ldo", name: "Lido DAO", cat: "DeFi / Infra" },
+  { id: "crv", name: "Curve DAO", cat: "DeFi / Infra" },
+  { id: "comp", name: "Compound", cat: "DeFi / Infra" },
+  { id: "snx", name: "Synthetix", cat: "DeFi / Infra" },
+  { id: "sushi", name: "SushiSwap", cat: "DeFi / Infra" },
+  { id: "1inch", name: "1inch Network", cat: "DeFi / Infra" },
+  { id: "yfi", name: "yearn.finance", cat: "DeFi / Infra" },
+  { id: "bal", name: "Balancer", cat: "DeFi / Infra" },
+  { id: "uma", name: "UMA", cat: "DeFi / Infra" },
+  { id: "zrx", name: "0x Protocol", cat: "DeFi / Infra" },
+  { id: "knc", name: "Kyber Network", cat: "DeFi / Infra" },
+  { id: "lpt", name: "Livepeer", cat: "DeFi / Infra" },
+  { id: "mana", name: "Decentraland", cat: "Metaverse" },
+  { id: "bat", name: "Basic Attention Token", cat: "Web3" },
+  { id: "dash", name: "Dash", cat: "Legacy" },
+  { id: "zec", name: "Zcash", cat: "Privacy" },
+  { id: "dcr", name: "Decred", cat: "Layer 1" },
+  { id: "dgb", name: "DigiByte", cat: "Legacy" },
+  { id: "xvg", name: "Verge", cat: "Legacy" },
+  { id: "omg", name: "OMG Network", cat: "Legacy" },
+  { id: "ren", name: "Ren", cat: "Legacy" },
+  { id: "gnt", name: "Golem", cat: "Legacy" },
+  { id: "wbtc", name: "Wrapped Bitcoin", cat: "Wrapped" },
+  { id: "paxg", name: "PAX Gold", cat: "Gold Token" },
+  { id: "xaut", name: "Tether Gold", cat: "Gold Token" }
+];
+
+// App State
+const state = {
+  coin: "btc",
+  currency: "INR",
+  inputMode: "fresh",
+  chartRange: "3Y",
+  chartScale: "linear",
+  metricView: "z",
+  usdInr: 85.0,
+  rawRows: [],
+  series: [],
+  priceChart: null,
+  zChart: null,
+  equityChart: null,
+  customSnapshots: []
+};
+
+const el = (id) => document.getElementById(id);
+
+function initCoinSelect() {
+  const sel = el("coinSelect");
+  sel.innerHTML = COINS.map(c =>
+    `<option value="${c.id}">${c.id.toUpperCase()} — ${c.name} (${c.cat})</option>`
+  ).join("");
+  sel.value = state.coin;
+}
+
+function getParams() {
+  return {
+    gridSteps: Math.max(5, Math.min(50, parseInt(el("pGridSteps").value, 10) || 20)),
+    zMin: parseFloat(el("pZMin").value) || -0.5,
+    zMax: parseFloat(el("pZMax").value) || 5.0,
+    maxTarget: Math.max(50, Math.min(100, parseFloat(el("pMaxTarget").value) || 95)),
+    minTarget: Math.max(0, Math.min(50, parseFloat(el("pMinTarget").value) || 5)),
+    curvePower: Math.max(0.5, Math.min(3.0, parseFloat(el("pCurvePower").value) || 1.0)),
+    driftPct: Math.max(0.2, Math.min(10.0, parseFloat(el("pDrift").value) || 1.5)),
+    startDate: el("pStartDate").value || "2020-01-01",
+    btCapitalUsd: Math.max(100, parseFloat(el("pBtCapital").value) || 10000),
+    useTrendGuard: el("pTrendGuard").checked
+  };
+}
+
+function fmtMoney(usdAmount, decimals = 0) {
+  const rate = state.currency === "INR" ? state.usdInr : 1;
+  const val = usdAmount * rate;
+  const sym = state.currency === "INR" ? "₹" : "$";
+  if (!Number.isFinite(val)) return "—";
+  const abs = Math.abs(val);
+  let d = decimals;
+  if (abs > 0 && abs < 1) d = 4;
+  else if (abs >= 1 && abs < 50 && decimals === 0) d = 2;
+  const locale = state.currency === "INR" ? "en-IN" : "en-US";
+  const sign = val < 0 ? "-" : "";
+  return `${sign}${sym}${abs.toLocaleString(locale, { minimumFractionDigits: d, maximumFractionDigits: d })}`;
+}
+
+function fmtAltMoney(usdAmount) {
+  if (state.currency === "INR") {
+    return "$" + usdAmount.toLocaleString("en-US", { maximumFractionDigits: usdAmount < 1 ? 4 : 2 });
+  }
+  return "₹" + (usdAmount * state.usdInr).toLocaleString("en-IN", { maximumFractionDigits: usdAmount * state.usdInr < 1 ? 4 : 0 });
+}
+
+function setStatus(type, text) {
+  const dot = el("statusDot");
+  dot.className = "status-dot" + (type === "loading" ? " loading" : type === "err" ? " err" : "");
+  el("statusText").textContent = text;
+}
+
+function showError(msg) {
+  const b = el("errorBanner");
+  if (!msg) {
+    b.className = "notice-banner";
+    b.textContent = "";
+  } else {
+    b.className = "notice-banner show";
+    b.textContent = msg;
+  }
+}
+
+// Fetch via Netlify Function first; fallback to direct CoinMetrics API
+async function loadCoinData(coinId) {
+  setStatus("loading", `Loading ${coinId.toUpperCase()}...`);
+  showError("");
+
+  let payload = null;
+  // 1. Primary: Netlify Serverless Proxy (zero CORS + cached)
+  try {
+    const r = await fetch(`/.netlify/functions/mvrv?asset=${encodeURIComponent(coinId)}&start_time=2015-01-01`);
+    if (r.ok) {
+      const json = await r.json();
+      if (json && Array.isArray(json.data) && json.data.length > 0) {
+        payload = json;
+      }
+    }
+  } catch (_) {}
+
+  // 2. Fallback: Direct CoinMetrics Community API v4 (if browser allows)
+  if (!payload) {
+    try {
+      const allRows = [];
+      let url = `https://community-api.coinmetrics.io/v4/timeseries/asset-metrics?assets=${encodeURIComponent(coinId)}&metrics=CapMrktCurUSD,CapMVRVCur,PriceUSD&frequency=1d&start_time=2015-01-01&page_size=10000`;
+      let pages = 0;
+      while (url && pages < 5) {
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const json = await resp.json();
+        if (Array.isArray(json.data)) {
+          for (const row of json.data) {
+            const mcap = parseFloat(row.CapMrktCurUSD);
+            const mvrv = parseFloat(row.CapMVRVCur);
+            const price = parseFloat(row.PriceUSD);
+            if (Number.isFinite(mcap) && mcap > 0 && Number.isFinite(mvrv) && mvrv > 0 && Number.isFinite(price) && price > 0) {
+              allRows.push({ t: row.time.slice(0, 10), p: price, m: mvrv, c: mcap });
+            }
+          }
+        }
+        url = json.next_page_url || null;
+        pages += 1;
+      }
+      if (allRows.length > 0) {
+        payload = { asset: coinId.toUpperCase(), usd_inr: state.usdInr, data: allRows };
+      }
+    } catch (err) {
+      setStatus("err", "API blocked");
+      showError(`Could not fetch live data for ${coinId.toUpperCase()} (${err.message}). If opening this file directly on your computer, deploy it to Netlify (with netlify/functions/mvrv.js) so CORS is handled automatically.`);
+      return;
+    }
+  }
+
+  if (payload.usd_inr && Number.isFinite(payload.usd_inr)) {
+    state.usdInr = payload.usd_inr;
+  }
+  state.rawRows = payload.data;
+  const lastDate = state.rawRows[state.rawRows.length - 1]?.t || "—";
+  setStatus("ok", `${coinId.toUpperCase()} Live • ${lastDate} • ₹${state.usdInr.toFixed(1)}/$`);
+  recomputeAndRender();
+}
+
+// Compute expanding MVRV-Z, Realized Price (7d SMA), Price Stdev, and 200-SMA
+function buildIndicatorSeries(rows, p) {
+  const n = rows.length;
+  const series = new Array(n);
+
+  // Welford's online algorithm for exact expanding population std dev (matches Pine array.stdev)
+  let mcapCount = 0, mcapMean = 0, mcapM2 = 0;
+  let prCount = 0, prMean = 0, prM2 = 0;
+  const rpRawBuf = [];
+  const priceBuf200 = [];
+  let sum200 = 0;
+
+  for (let i = 0; i < n; i++) {
+    const r = rows[i];
+    const mcap = r.c;
+    const mvrv = r.m;
+    const price = r.p;
+    const realCap = mcap / mvrv;
+    const rpRaw = price / mvrv;
+
+    mcapCount += 1;
+    const d1 = mcap - mcapMean;
+    mcapMean += d1 / mcapCount;
+    mcapM2 += d1 * (mcap - mcapMean);
+    const stdMcap = mcapCount > 1 ? Math.sqrt(mcapM2 / (mcapCount - 1)) : 0;
+    const Z = stdMcap > 0 ? (mcap - realCap) / stdMcap : 0;
+
+    rpRawBuf.push(rpRaw);
+    if (rpRawBuf.length > 7) rpRawBuf.shift();
+    const rprice = rpRawBuf.reduce((a, b) => a + b, 0) / rpRawBuf.length;
+
+    prCount += 1;
+    const d2 = price - prMean;
+    prMean += d2 / prCount;
+    prM2 += d2 * (price - prMean);
+    const stdPr = prCount > 1 ? Math.sqrt(prM2 / (prCount - 1)) : 0;
+
+    priceBuf200.push(price);
+    sum200 += price;
+    if (priceBuf200.length > 200) sum200 -= priceBuf200.shift();
+    const sma200 = priceBuf200.length === 200 ? sum200 / 200 : null;
+
+    const res1 = rprice + p.zMax * stdPr;
+    const sup1 = Math.max(0.000001, rprice + p.zMin * stdPr);
+
+    series[i] = {
+      t: r.t,
+      p: price,
+      m: mvrv,
+      Z,
+      rprice,
+      stdPr,
+      res1,
+      sup1,
+      sma200
+    };
+  }
+  return series;
+}
+
+function calcFractionalTarget(zVal, belowTrend, p) {
+  const stepSize = (p.zMax - p.zMin) / p.gridSteps;
+  const clampedZ = Math.max(p.zMin, Math.min(p.zMax, zVal));
+  const fractionIdx = Math.round((clampedZ - p.zMin) / stepSize);
+  const normalizedRatio = fractionIdx / p.gridSteps;
+  const curvedProgress = Math.pow(normalizedRatio, p.curvePower);
+  let target = p.maxTarget - curvedProgress * (p.maxTarget - p.minTarget);
+  if (belowTrend && target > 60.0) target -= 5.0;
+  return { target, fractionIdx, stepSize };
+}
+
+function runBacktest(series, p) {
+  let cash = p.btCapitalUsd;
+  let qty = 0;
+  let buys = 0, sells = 0;
+  const trades = [];
+  const eqDates = [];
+  const eqStrat = [];
+  const eqHodl = [];
+  let startPrice = null;
+  let hodlQty = 0;
+  let peakStrat = 0, maxDd = 0;
+  let peakHodl = 0, maxHodlDd = 0;
+
+  for (let i = 0; i < series.length; i++) {
+    const s = series[i];
+    if (s.t < p.startDate) continue;
+    if (startPrice === null) {
+      startPrice = s.p;
+      hodlQty = p.btCapitalUsd / startPrice;
+    }
+
+    const coinVal = qty * s.p;
+    let wealth = cash + coinVal;
+    const curPct = wealth > 0 ? (coinVal / wealth) * 100 : 0;
+    const belowSma = p.useTrendGuard && s.sma200 !== null && s.p < s.sma200;
+    const { target } = calcFractionalTarget(s.Z, belowSma, p);
+    const drift = target - curPct;
+
+    if (Math.abs(drift) >= p.driftPct) {
+      const targetVal = wealth * (target / 100);
+      const diff = targetVal - coinVal;
+      if (diff > 0) {
+        const execCash = Math.min(diff, cash);
+        if (execCash >= 10) {
+          const units = execCash / s.p;
+          qty += units;
+          cash -= execCash;
+          buys += 1;
+          trades.push({ t: s.t, type: "BUY", Z: s.Z, p: s.p, amtUsd: execCash, units, target, left: qty });
+        }
+      } else if (diff < 0 && qty > 0.00001) {
+        const execUnits = Math.min(Math.abs(diff) / s.p, qty);
+        const execCash = execUnits * s.p;
+        if (execCash >= 10) {
+          qty = Math.max(0, qty - execUnits);
+          cash += execCash;
+          sells += 1;
+          trades.push({ t: s.t, type: "TRIM", Z: s.Z, p: s.p, amtUsd: execCash, units: execUnits, target, left: qty });
+        }
+      }
+    }
+
+    wealth = cash + qty * s.p;
+    const hodlVal = hodlQty * s.p;
+    if (wealth > peakStrat) peakStrat = wealth;
+    if (peakStrat > 0) {
+      const dd = ((peakStrat - wealth) / peakStrat) * 100;
+      if (dd > maxDd) maxDd = dd;
+    }
+    if (hodlVal > peakHodl) peakHodl = hodlVal;
+    if (peakHodl > 0) {
+      const hdd = ((peakHodl - hodlVal) / peakHodl) * 100;
+      if (hdd > maxHodlDd) maxHodlDd = hdd;
+    }
+
+    eqDates.push(s.t);
+    eqStrat.push(wealth);
+    eqHodl.push(hodlVal);
+  }
+
+  const last = series[series.length - 1];
+  const finalEquity = qty * last.p;
+  const finalWealth = cash + finalEquity;
+  const netProfit = finalWealth - p.btCapitalUsd;
+  const roi = (netProfit / p.btCapitalUsd) * 100;
+  const hodlRoi = startPrice ? ((last.p - startPrice) / startPrice) * 100 : 0;
+  return { cash, qty, finalWealth, netProfit, roi, hodlRoi, buys, sells, trades, maxDd, maxHodlDd, eqDates, eqStrat, eqHodl };
+}
+
+function zoneName(z, p) {
+  if (z <= p.zMin) return "Deep Value Floor";
+  if (z <= 0.5) return "Accumulation Zone";
+  if (z <= 1.8) return "Fair / Baseline Zone";
+  if (z <= 3.2) return "Warm Bull Zone";
+  if (z < p.zMax) return "Euphoria / High Risk";
+  return "Extreme Top Ceiling";
+}
+
+function recomputeAndRender() {
+  if (!state.rawRows.length) return;
+  const p = getParams();
+  const sym = state.coin.toUpperCase();
+  const rate = state.currency === "INR" ? state.usdInr : 1;
+
+  state.series = buildIndicatorSeries(state.rawRows, p);
+  const latest = state.series[state.series.length - 1];
+  const belowSma = p.useTrendGuard && latest.sma200 !== null && latest.p < latest.sma200;
+  const { target: activeTarget, fractionIdx, stepSize } = calcFractionalTarget(latest.Z, belowSma, p);
+
+  // User Portfolio Math (converted to internal USD)
+  let userCashUsd = 0, userQty = 0;
+  if (state.inputMode === "fresh") {
+    const capLocal = Math.max(0, parseFloat(el("freshCapitalInput").value) || 0);
+    userCashUsd = capLocal / rate;
+    userQty = 0;
+  } else {
+    const cashLocal = Math.max(0, parseFloat(el("cashInput").value) || 0);
+    userCashUsd = cashLocal / rate;
+    userQty = Math.max(0, parseFloat(el("coinQtyInput").value) || 0);
+  }
+
+  const userCoinValUsd = userQty * latest.p;
+  const totalWealthUsd = userCashUsd + userCoinValUsd;
+  const curCoinPct = totalWealthUsd > 0 ? (userCoinValUsd / totalWealthUsd) * 100 : 0;
+  const drift = activeTarget - curCoinPct;
+
+  el("coinValueHint").textContent = userQty > 0 ? `≈ ${fmtMoney(userCoinValUsd)}` : "";
+  el("userTotalWealth").textContent = fmtMoney(totalWealthUsd);
+  el("lastDateLabel").textContent = `Latest Daily Close: ${latest.t}`;
+
+  if (latest.sma200 !== null) {
+    const above = latest.p >= latest.sma200;
+    el("smaStatus").innerHTML = above
+      ? `<span class="pos">Above 200-SMA</span>`
+      : `<span class="neg">Below 200-SMA</span>`;
+  } else {
+    el("smaStatus").textContent = "N/A (<200d)";
+  }
+
+  // Action Verdict Banner
+  const vbox = el("verdictBox");
+  const targetCoinVal = totalWealthUsd * (activeTarget / 100);
+  const diffValUsd = targetCoinVal - userCoinValUsd;
+
+  if (state.inputMode === "fresh") {
+    const buyAmt = targetCoinVal;
+    const buyQty = latest.p > 0 ? buyAmt / latest.p : 0;
+    const keepCash = totalWealthUsd - buyAmt;
+    vbox.className = "verdict-box buy";
+    el("verdictTag").textContent = "FRESH ENTRY SPLIT";
+    el("verdictMain").textContent = `BUY ${fmtMoney(buyAmt)} ${sym}`;
+    el("verdictSub").textContent = `Qty: ${buyQty.toFixed(6)} ${sym}  •  Keep Cash: ${fmtMoney(keepCash)} (${(100 - activeTarget).toFixed(1)}%)`;
+  } else if (Math.abs(drift) >= p.driftPct && Math.abs(diffValUsd) >= 1) {
+    if (diffValUsd > 0) {
+      const execUsd = Math.min(diffValUsd, userCashUsd);
+      const execQty = execUsd / latest.p;
+      vbox.className = "verdict-box buy";
+      el("verdictTag").textContent = "BUY REBALANCE";
+      el("verdictMain").textContent = `BUY ${fmtMoney(execUsd)} ${sym}`;
+      el("verdictSub").textContent = `Qty: ${execQty.toFixed(6)} ${sym}  •  Drift is ${drift.toFixed(2)}% (threshold ±${p.driftPct}%)`;
+    } else {
+      const execQty = Math.min(Math.abs(diffValUsd) / latest.p, userQty);
+      const execUsd = execQty * latest.p;
+      vbox.className = "verdict-box trim";
+      el("verdictTag").textContent = "TRIM (SELL) REBALANCE";
+      el("verdictMain").textContent = `TRIM ${fmtMoney(execUsd)} ${sym}`;
+      el("verdictSub").textContent = `Sell Qty: ${execQty.toFixed(6)} ${sym}  •  Drift is ${drift.toFixed(2)}% (threshold ±${p.driftPct}%)`;
+    }
+  } else {
+    vbox.className = "verdict-box hold";
+    el("verdictTag").textContent = "HOLD / NO TRADE";
+    el("verdictMain").textContent = `HOLD — Balanced`;
+    el("verdictSub").textContent = `Drift ${drift >= 0 ? "+" : ""}${drift.toFixed(2)}% is inside your ±${p.driftPct}% threshold. Wait for next grid step.`;
+  }
+
+  // Allocation Bar
+  el("allocTargetLeft").textContent = `Target ${sym}: ${activeTarget.toFixed(1)}%`;
+  el("allocTargetRight").textContent = `Cash: ${(100 - activeTarget).toFixed(1)}%`;
+  el("allocCoinBar").style.width = `${activeTarget}%`;
+  el("allocCashBar").style.width = `${100 - activeTarget}%`;
+  el("allocActualLabel").textContent = state.inputMode === "fresh" ? `Mode: Initial Entry` : `Current: ${curCoinPct.toFixed(1)}% ${sym}`;
+  el("allocDriftLabel").textContent = state.inputMode === "fresh" ? `Z-Step: ${fractionIdx}/${p.gridSteps}` : `Drift: ${drift >= 0 ? "+" : ""}${drift.toFixed(2)}%`;
+
+  // KPIs
+  el("kpiPrice").textContent = fmtMoney(latest.p);
+  el("kpiPriceAlt").textContent = fmtAltMoney(latest.p);
+  el("kpiZ").textContent = latest.Z.toFixed(2);
+  el("kpiZone").textContent = zoneName(latest.Z, p);
+  el("kpiMvrv").textContent = latest.m.toFixed(2);
+  el("kpiRealPrice").textContent = `RP: ${fmtMoney(latest.rprice)}`;
+  el("kpiStep").textContent = `${fractionIdx} / ${p.gridSteps}`;
+  el("kpiStepSize").textContent = `ΔZ: ${stepSize.toFixed(2)}`;
+
+  // Next Buy & Next Trim Projections (using consistent trend guard)
+  const nextDownZ = Math.max(p.zMin, latest.Z - stepSize);
+  const nextUpZ = Math.min(p.zMax, latest.Z + stepSize);
+  const projBuyPrice = Math.max(0.000001, latest.rprice + nextDownZ * latest.stdPr);
+  const projTrimPrice = Math.max(0.000001, latest.rprice + nextUpZ * latest.stdPr);
+
+  const nextBuyBelowSma = p.useTrendGuard && latest.sma200 !== null && projBuyPrice < latest.sma200;
+  const nextTrimBelowSma = p.useTrendGuard && latest.sma200 !== null && projTrimPrice < latest.sma200;
+  const { target: nextBuyTargetPct } = calcFractionalTarget(nextDownZ, nextBuyBelowSma, p);
+  const { target: nextTrimTargetPct } = calcFractionalTarget(nextUpZ, nextTrimBelowSma, p);
+
+  // Projected wealth at trigger prices (for fresh entry assume user already executed today's split)
+  const simCash = state.inputMode === "fresh" ? totalWealthUsd * (1 - activeTarget / 100) : userCashUsd;
+  const simQty = state.inputMode === "fresh" ? (totalWealthUsd * (activeTarget / 100)) / latest.p : userQty;
+
+  const buyWealthAtTrig = simCash + simQty * projBuyPrice;
+  const neededBuyUsd = Math.max(0, buyWealthAtTrig * (nextBuyTargetPct / 100) - simQty * projBuyPrice);
+  const allocBuyUsd = Math.min(neededBuyUsd, simCash);
+  const projBuyQty = projBuyPrice > 0 ? allocBuyUsd / projBuyPrice : 0;
+
+  const trimWealthAtTrig = simCash + simQty * projTrimPrice;
+  const excessTrimUsd = Math.max(0, simQty * projTrimPrice - trimWealthAtTrig * (nextTrimTargetPct / 100));
+  const projTrimQty = projTrimPrice > 0 ? Math.min(simQty, excessTrimUsd / projTrimPrice) : 0;
+  const projTrimUsd = projTrimQty * projTrimPrice;
+
+  el("nextBuyZ").textContent = `Z: ${nextDownZ.toFixed(2)}`;
+  el("nextBuyPrice").textContent = fmtMoney(projBuyPrice);
+  el("nextBuyMeta").textContent = allocBuyUsd >= 1
+    ? `Buy ${fmtMoney(allocBuyUsd)} (${projBuyQty.toFixed(5)} ${sym}) → Target ${nextBuyTargetPct.toFixed(1)}%`
+    : `Target ${nextBuyTargetPct.toFixed(1)}% ${sym} (Already at/above floor or low cash)`;
+
+  el("nextTrimZ").textContent = `Z: ${nextUpZ.toFixed(2)}`;
+  el("nextTrimPrice").textContent = fmtMoney(projTrimPrice);
+  el("nextTrimMeta").textContent = projTrimUsd >= 1
+    ? `Trim ${fmtMoney(projTrimUsd)} (${projTrimQty.toFixed(5)} ${sym}) → Target ${nextTrimTargetPct.toFixed(1)}%`
+    : `Target ${nextTrimTargetPct.toFixed(1)}% ${sym} (Hold until higher Z)`;
+
+  // Run Backtest
+  const bt = runBacktest(state.series, p);
+  el("btWindowLabel").textContent = `From ${p.startDate}`;
+  el("btInit").textContent = `$${p.btCapitalUsd.toLocaleString("en-US")}`;
+  el("btFinal").textContent = `$${bt.finalWealth.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+  el("btRoi").innerHTML = `<span class="${bt.roi >= 0 ? "pos" : "neg"}">${bt.roi >= 0 ? "+" : ""}${bt.roi.toFixed(1)}%</span>`;
+  el("btHodl").innerHTML = `<span class="${bt.hodlRoi >= 0 ? "pos" : "neg"}">${bt.hodlRoi >= 0 ? "+" : ""}${bt.hodlRoi.toFixed(1)}%</span>`;
+  el("btOrders").textContent = `${bt.buys} / ${bt.sells}`;
+  el("btMaxDd").textContent = `-${bt.maxDd.toFixed(1)}%`;
+  el("btHodlDd").textContent = `HODL: -${bt.maxHodlDd.toFixed(1)}%`;
+  el("btCashLeft").textContent = `$${bt.cash.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+  el("btCoinLeft").textContent = `${bt.qty.toFixed(4)} ${sym}`;
+  el("eqWindowNote").textContent = `From ${p.startDate} • Start $${p.btCapitalUsd.toLocaleString("en-US")}`;
+
+  // Recent Executed Rebalances Table
+  const recent = bt.trades.slice(-15).reverse();
+  el("recentTradesBody").innerHTML = recent.length
+    ? recent.map(tr => `
+      <tr>
+        <td>${tr.t}</td>
+        <td><span class="badge-sm ${tr.type === "BUY" ? "b-buy" : "b-trim"}">${tr.type}</span></td>
+        <td>${tr.Z.toFixed(2)}</td>
+        <td>$${tr.p.toLocaleString("en-US", { maximumFractionDigits: tr.p < 1 ? 4 : 0 })}</td>
+        <td>$${tr.amtUsd.toLocaleString("en-US", { maximumFractionDigits: 0 })}</td>
+      </tr>
+    `).join("")
+    : `<tr><td colspan="5" style="color:var(--muted);text-align:center;">No rebalances in window.</td></tr>`;
+
+  // Full Grid Table
+  const gridRows = [];
+  for (let i = 0; i <= p.gridSteps; i++) {
+    const zLvl = p.zMin + i * stepSize;
+    const estPrice = Math.max(0.000001, latest.rprice + zLvl * latest.stdPr);
+    const { target } = calcFractionalTarget(zLvl, false, p);
+    let rowCls = "";
+    let badge = "";
+    if (i === fractionIdx) {
+      rowCls = "row-active";
+      badge = `<span class="badge-sm b-active">Active</span>`;
+    } else if (i === fractionIdx - 1) {
+      rowCls = "row-next-buy";
+      badge = `<span class="badge-sm b-buy">Next Buy</span>`;
+    } else if (i === fractionIdx + 1) {
+      rowCls = "row-next-trim";
+      badge = `<span class="badge-sm b-trim">Next Trim</span>`;
+    }
+    gridRows.push(`
+      <tr class="${rowCls}">
+        <td>${i}</td>
+        <td>${zLvl.toFixed(2)}</td>
+        <td>${fmtMoney(estPrice)}</td>
+        <td class="teal-txt">${target.toFixed(1)}%</td>
+        <td class="gold-txt">${(100 - target).toFixed(1)}%</td>
+        <td>${badge}</td>
+      </tr>
+    `);
+  }
+  el("gridTableBody").innerHTML = gridRows.join("");
+
+  // Render Charts
+  renderPriceChart(state.series, bt.trades, projBuyPrice, projTrimPrice, nextDownZ, nextUpZ, p);
+  renderZChart(state.series, p);
+  renderEquityChart(bt, p);
+  renderCompareMatrix(state.series, p, bt);
+}
+
+function sliceByRange(series, p) {
+  if (state.chartRange === "ALL") return series;
+  if (state.chartRange === "BT") return series.filter(s => s.t >= p.startDate);
+  const days = state.chartRange === "1Y" ? 365 : 1095;
+  return series.slice(-days);
+}
+
+function renderPriceChart(series, trades, projBuyPrice, projTrimPrice, nextDownZ, nextUpZ, p) {
+  const sliced = sliceByRange(series, p);
+  const rate = state.currency === "INR" ? state.usdInr : 1;
+  const sym = state.coin.toUpperCase();
+  const labels = sliced.map(s => s.t);
+  const dateIdx = new Map();
+  labels.forEach((d, idx) => dateIdx.set(d, idx));
+
+  const buyPts = [];
+  const trimPts = [];
+  for (const tr of trades) {
+    if (dateIdx.has(tr.t)) {
+      const pt = { x: tr.t, y: tr.p * rate, meta: tr };
+      if (tr.type === "BUY") buyPts.push(pt);
+      else trimPts.push(pt);
+    }
+  }
+
+  el("priceChartTitle").textContent = `${sym} Price, Macro Bands & Next Rebalance Triggers (${state.currency})`;
+
+  const annotations = {
+    nextBuyLine: {
+      type: "line",
+      yMin: projBuyPrice * rate,
+      yMax: projBuyPrice * rate,
+      borderColor: "#14b8a6",
+      borderWidth: 2,
+      borderDash: [6, 4],
+      label: {
+        display: true,
+        content: `NEXT BUY (Z ${nextDownZ.toFixed(2)}): ${fmtMoney(projBuyPrice)}`,
+        position: "end",
+        backgroundColor: "rgba(20, 184, 166, 0.9)",
+        color: "#031e19",
+        font: { size: 11, weight: "bold" },
+        padding: 4
+      }
+    },
+    nextTrimLine: {
+      type: "line",
+      yMin: projTrimPrice * rate,
+      yMax: projTrimPrice * rate,
+      borderColor: "#ef4444",
+      borderWidth: 2,
+      borderDash: [6, 4],
+      label: {
+        display: true,
+        content: `NEXT TRIM (Z ${nextUpZ.toFixed(2)}): ${fmtMoney(projTrimPrice)}`,
+        position: "end",
+        backgroundColor: "rgba(239, 68, 68, 0.9)",
+        color: "#ffffff",
+        font: { size: 11, weight: "bold" },
+        padding: 4
+      }
+    }
+  };
+
+  const ctx = el("priceChart").getContext("2d");
+  if (state.priceChart) state.priceChart.destroy();
+
+  state.priceChart = new Chart(ctx, {
+    type: "line",
+    data: {
+      labels,
+      datasets: [
+        {
+          label: `${sym} Price`,
+          data: sliced.map(s => s.p * rate),
+          borderColor: "#e2e8f0",
+          borderWidth: 2,
+          pointRadius: 0,
+          tension: 0.1
+        },
+        {
+          label: `Realized Price (0.0σ)`,
+          data: sliced.map(s => s.rprice * rate),
+          borderColor: "rgba(245, 158, 11, 0.75)",
+          borderWidth: 1.4,
+          pointRadius: 0,
+          tension: 0.1
+        },
+        {
+          label: `Macro Top (+${p.zMax}σ)`,
+          data: sliced.map(s => s.res1 * rate),
+          borderColor: "rgba(239, 68, 68, 0.55)",
+          borderWidth: 1,
+          borderDash: [4, 4],
+          pointRadius: 0
+        },
+        {
+          label: `Macro Floor (${p.zMin}σ)`,
+          data: sliced.map(s => s.sup1 * rate),
+          borderColor: "rgba(34, 197, 94, 0.55)",
+          borderWidth: 1,
+          borderDash: [4, 4],
+          pointRadius: 0
+        },
+        {
+          label: "BUY ▲",
+          type: "scatter",
+          data: buyPts,
+          backgroundColor: "#14b8a6",
+          borderColor: "#022c22",
+          borderWidth: 1,
+          pointStyle: "triangle",
+          pointRadius: 6,
+          pointHoverRadius: 9
+        },
+        {
+          label: "TRIM ▼",
+          type: "scatter",
+          data: trimPts,
+          backgroundColor: "#ef4444",
+          borderColor: "#450a0a",
+          borderWidth: 1,
+          pointStyle: "triangle",
+          rotation: 180,
+          pointRadius: 6,
+          pointHoverRadius: 9
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: "nearest", intersect: false },
+      plugins: {
+        legend: { labels: { color: "#cbd5e1", boxWidth: 12, font: { size: 11 } } },
+        annotation: { annotations },
+        tooltip: {
+          backgroundColor: "#0f172a",
+          borderColor: "#334155",
+          borderWidth: 1,
+          callbacks: {
+            label(ctx) {
+              if (ctx.dataset.type === "scatter" && ctx.raw?.meta) {
+                const m = ctx.raw.meta;
+                return `${m.type} | Z: ${m.Z.toFixed(2)} | Target: ${m.target.toFixed(1)}% | Amt: $${m.amtUsd.toFixed(0)} | Qty: ${m.units.toFixed(5)} ${sym}`;
+              }
+              const v = ctx.parsed.y;
+              const prefix = state.currency === "INR" ? "₹" : "$";
+              return `${ctx.dataset.label}: ${prefix}${v.toLocaleString(state.currency === "INR" ? "en-IN" : "en-US", { maximumFractionDigits: v < 1 ? 4 : 0 })}`;
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          ticks: { color: "#94a3b8", maxTicksLimit: 9 },
+          grid: { color: "rgba(30,41,59,0.45)" }
+        },
+        y: {
+          type: state.chartScale,
+          ticks: {
+            color: "#94a3b8",
+            callback: (v) => {
+              const prefix = state.currency === "INR" ? "₹" : "$";
+              if (v >= 1e6) return prefix + (v / 1e6).toFixed(1) + "M";
+              if (v >= 1e3) return prefix + (v / 1e3).toFixed(0) + "k";
+              return prefix + v;
+            }
+          },
+          grid: { color: "rgba(30,41,59,0.45)" }
+        }
+      }
+    }
+  });
+}
+
+function renderZChart(series, p) {
+  const sliced = sliceByRange(series, p);
+  const labels = sliced.map(s => s.t);
+  const isZ = state.metricView === "z";
+  const values = sliced.map(s => isZ ? s.Z : s.m);
+  const lastVal = values[values.length - 1];
+
+  const annotations = isZ ? {
+    floorLine: { type: "line", yMin: p.zMin, yMax: p.zMin, borderColor: "#14b8a6", borderWidth: 1.4, label: { display: true, content: `Floor ${p.zMin}`, position: "start", color: "#14b8a6", backgroundColor: "transparent", font: { size: 10 } } },
+    zeroLine: { type: "line", yMin: 0, yMax: 0, borderColor: "rgba(148,163,184,0.4)", borderWidth: 1, borderDash: [3, 3] },
+    warmLine: { type: "line", yMin: 3, yMax: 3, borderColor: "rgba(245,158,11,0.5)", borderWidth: 1, borderDash: [4, 4] },
+    ceilLine: { type: "line", yMin: p.zMax, yMax: p.zMax, borderColor: "#ef4444", borderWidth: 1.4, label: { display: true, content: `Ceiling ${p.zMax}`, position: "start", color: "#ef4444", backgroundColor: "transparent", font: { size: 10 } } },
+    nowDot: {
+      type: "point",
+      xValue: labels[labels.length - 1],
+      yValue: lastVal,
+      backgroundColor: "#f59e0b",
+      borderColor: "#ffffff",
+      borderWidth: 2,
+      radius: 6
+    }
+  } : {
+    mvrv1: { type: "line", yMin: 1, yMax: 1, borderColor: "#14b8a6", borderWidth: 1.2, borderDash: [4, 4] }
+  };
+
+  const ctx = el("zChart").getContext("2d");
+  if (state.zChart) state.zChart.destroy();
+
+  state.zChart = new Chart(ctx, {
+    type: "line",
+    data: {
+      labels,
+      datasets: [{
+        label: isZ ? "MVRV Z-Score" : "MVRV Ratio",
+        data: values,
+        borderColor: isZ ? "#38bdf8" : "#f59e0b",
+        backgroundColor: isZ ? "rgba(56,189,248,0.10)" : "rgba(245,158,11,0.10)",
+        fill: true,
+        borderWidth: 2,
+        pointRadius: 0,
+        tension: 0.1
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { labels: { color: "#cbd5e1", font: { size: 11 } } },
+        annotation: { annotations },
+        tooltip: {
+          backgroundColor: "#0f172a",
+          borderColor: "#334155",
+          borderWidth: 1
+        }
+      },
+      scales: {
+        x: {
+          ticks: { color: "#94a3b8", maxTicksLimit: 9 },
+          grid: { color: "rgba(30,41,59,0.45)" }
+        },
+        y: {
+          ticks: { color: "#94a3b8" },
+          grid: { color: "rgba(30,41,59,0.45)" }
+        }
+      }
+    }
+  });
+}
+
+
+const DEFAULT_PRESETS = [
+  { id: "p1", name: "Pine Default", overrides: { gridSteps: 20, zMin: -0.5, zMax: 5.0, maxTarget: 95, minTarget: 5, curvePower: 1.0, driftPct: 1.5, useTrendGuard: false } },
+  { id: "p2", name: "Low-Fee / Low-Tax", overrides: { gridSteps: 10, zMin: -0.5, zMax: 5.0, maxTarget: 95, minTarget: 5, curvePower: 1.0, driftPct: 4.0, useTrendGuard: false } },
+  { id: "p3", name: "Extreme Weighted", overrides: { gridSteps: 20, zMin: -0.5, zMax: 5.0, maxTarget: 95, minTarget: 5, curvePower: 1.8, driftPct: 1.5, useTrendGuard: false } },
+  { id: "p4", name: "Trend Guard ON", overrides: { gridSteps: 20, zMin: -0.5, zMax: 5.0, maxTarget: 95, minTarget: 5, curvePower: 1.0, driftPct: 1.5, useTrendGuard: true } },
+  { id: "p5", name: "Aggressive (100/0)", overrides: { gridSteps: 20, zMin: -0.5, zMax: 5.0, maxTarget: 100, minTarget: 0, curvePower: 1.2, driftPct: 1.5, useTrendGuard: false } }
+];
+
+function applyParamsToUI(o) {
+  el("pGridSteps").value = o.gridSteps;
+  el("pZMin").value = o.zMin;
+  el("pZMax").value = o.zMax;
+  el("pMaxTarget").value = o.maxTarget;
+  el("pMinTarget").value = o.minTarget;
+  el("pCurvePower").value = o.curvePower;
+  el("pDrift").value = o.driftPct;
+  el("pTrendGuard").checked = !!o.useTrendGuard;
+  recomputeAndRender();
+}
+
+function renderEquityChart(bt, p) {
+  const ctx = el("equityChart").getContext("2d");
+  if (state.equityChart) state.equityChart.destroy();
+  const rate = state.currency === "INR" ? state.usdInr : 1;
+  const prefix = state.currency === "INR" ? "₹" : "$";
+  state.equityChart = new Chart(ctx, {
+    type: "line",
+    data: {
+      labels: bt.eqDates,
+      datasets: [
+        {
+          label: "Rebalance Strategy",
+          data: bt.eqStrat.map(v => v * rate),
+          borderColor: "#14b8a6",
+          backgroundColor: "rgba(20,184,166,0.10)",
+          fill: true,
+          borderWidth: 2,
+          pointRadius: 0,
+          tension: 0.1
+        },
+        {
+          label: "Buy & Hold",
+          data: bt.eqHodl.map(v => v * rate),
+          borderColor: "#94a3b8",
+          borderWidth: 1.6,
+          borderDash: [5, 4],
+          pointRadius: 0,
+          tension: 0.1
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: "index", intersect: false },
+      plugins: {
+        legend: { labels: { color: "#cbd5e1", font: { size: 11 } } },
+        tooltip: {
+          backgroundColor: "#0f172a",
+          borderColor: "#334155",
+          borderWidth: 1,
+          callbacks: {
+            label: (c) => `${c.dataset.label}: ${prefix}${c.parsed.y.toLocaleString(state.currency === "INR" ? "en-IN" : "en-US", { maximumFractionDigits: 0 })}`
+          }
+        }
+      },
+      scales: {
+        x: { ticks: { color: "#94a3b8", maxTicksLimit: 9 }, grid: { color: "rgba(30,41,59,0.45)" } },
+        y: {
+          ticks: {
+            color: "#94a3b8",
+            callback: (v) => v >= 1e6 ? `${prefix}${(v/1e6).toFixed(1)}M` : v >= 1e3 ? `${prefix}${(v/1e3).toFixed(0)}k` : `${prefix}${v}`
+          },
+          grid: { color: "rgba(30,41,59,0.45)" }
+        }
+      }
+    }
+  });
+}
+
+function renderCompareMatrix(series, p, currentBt) {
+  const items = [
+    ...DEFAULT_PRESETS.map(pr => ({
+      name: pr.name,
+      isCustom: false,
+      cfg: { ...p, ...pr.overrides }
+    })),
+    ...state.customSnapshots.map((sn, idx) => ({
+      name: sn.name || `Custom #${idx + 1}`,
+      isCustom: true,
+      cfg: { ...p, ...sn.overrides }
+    }))
+  ];
+
+  const results = items.map(it => ({
+    ...it,
+    res: runBacktest(series, it.cfg)
+  }));
+
+  const bestRoi = Math.max(...results.map(r => r.res.roi));
+  const lowestDd = Math.min(...results.map(r => r.res.maxDd));
+
+  const body = el("compareTableBody");
+  body.innerHTML = results.map((r, idx) => {
+    const c = r.cfg;
+    const res = r.res;
+    const diffHodl = res.roi - res.hodlRoi;
+    const badges = [];
+    if (r.isCustom) badges.push(`<span class="badge-sm b-custom">Saved</span>`);
+    if (Math.abs(res.roi - bestRoi) < 0.01) badges.push(`<span class="badge-sm b-win">Best ROI</span>`);
+    if (Math.abs(res.maxDd - lowestDd) < 0.01) badges.push(`<span class="badge-sm b-safe">Lowest DD</span>`);
+    return `
+      <tr>
+        <td>
+          <strong>${r.name}</strong> ${badges.join(" ")}
+          <span class="preset-meta">G:${c.gridSteps} | Z:[${c.zMin},${c.zMax}] | ${c.maxTarget}/${c.minTarget}% | P:${c.curvePower} | D:±${c.driftPct}%${c.useTrendGuard ? " | 200-SMA" : ""}</span>
+        </td>
+        <td class="gold-txt"><strong>$${res.finalWealth.toLocaleString("en-US", { maximumFractionDigits: 0 })}</strong></td>
+        <td class="${res.roi >= 0 ? "pos" : "neg"}"><strong>${res.roi >= 0 ? "+" : ""}${res.roi.toFixed(1)}%</strong></td>
+        <td class="${diffHodl >= 0 ? "pos" : "neg"}">${diffHodl >= 0 ? "+" : ""}${diffHodl.toFixed(1)}%</td>
+        <td class="neg">-${res.maxDd.toFixed(1)}%</td>
+        <td>${res.buys} / ${res.sells}</td>
+        <td><button type="button" class="btn-ghost" data-apply-idx="${idx}">Apply</button></td>
+      </tr>
+    `;
+  }).join("");
+
+  body.querySelectorAll("[data-apply-idx]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const item = results[parseInt(btn.dataset.applyIdx, 10)];
+      if (item) applyParamsToUI(item.cfg);
+    });
+  });
+}
+
+// Event Listeners
+function bindEvents() {
+  el("coinSelect").addEventListener("change", (e) => {
+    state.coin = e.target.value;
+    el("coinQtyLabel").textContent = `Current ${state.coin.toUpperCase()} Holdings (Qty)`;
+    loadCoinData(state.coin);
+  });
+
+  el("currencyToggle").addEventListener("click", (e) => {
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    const newCur = btn.dataset.cur;
+    if (newCur === state.currency) return;
+    // Convert entered numeric input values smoothly
+    const factor = newCur === "INR" ? state.usdInr : 1 / state.usdInr;
+    el("freshCapitalInput").value = Math.round((parseFloat(el("freshCapitalInput").value) || 0) * factor);
+    el("cashInput").value = Math.round((parseFloat(el("cashInput").value) || 0) * factor);
+    state.currency = newCur;
+    el("freshCapLabel").textContent = `Total Capital to Deploy (${newCur === "INR" ? "₹" : "$"})`;
+    el("cashInputLabel").textContent = `Cash Balance Available (${newCur === "INR" ? "₹" : "$"})`;
+    [...el("currencyToggle").querySelectorAll("button")].forEach(b => b.classList.toggle("active", b === btn));
+    recomputeAndRender();
+  });
+
+  el("inputModeToggle").addEventListener("click", (e) => {
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    state.inputMode = btn.dataset.mode;
+    el("freshModeWrap").style.display = state.inputMode === "fresh" ? "block" : "none";
+    el("existingModeWrap").style.display = state.inputMode === "existing" ? "block" : "none";
+    [...el("inputModeToggle").querySelectorAll("button")].forEach(b => b.classList.toggle("active", b === btn));
+    recomputeAndRender();
+  });
+
+  el("rangeToggle").addEventListener("click", (e) => {
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    state.chartRange = btn.dataset.range;
+    [...el("rangeToggle").querySelectorAll("button")].forEach(b => b.classList.toggle("active", b === btn));
+    recomputeAndRender();
+  });
+
+  el("scaleToggle").addEventListener("click", (e) => {
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    state.chartScale = btn.dataset.scale;
+    [...el("scaleToggle").querySelectorAll("button")].forEach(b => b.classList.toggle("active", b === btn));
+    recomputeAndRender();
+  });
+
+  el("metricToggle").addEventListener("click", (e) => {
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    state.metricView = btn.dataset.metric;
+    [...el("metricToggle").querySelectorAll("button")].forEach(b => b.classList.toggle("active", b === btn));
+    recomputeAndRender();
+  });
+
+  ["freshCapitalInput", "cashInput", "coinQtyInput", "pGridSteps", "pZMin", "pZMax",
+   "pMaxTarget", "pMinTarget", "pCurvePower", "pDrift", "pStartDate", "pBtCapital", "pTrendGuard"]
+    .forEach(id => {
+      el(id).addEventListener("input", recomputeAndRender);
+      el(id).addEventListener("change", recomputeAndRender);
+    });
+
+  el("saveSnapshotBtn").addEventListener("click", () => {
+    const p = getParams();
+    state.customSnapshots.push({
+      name: `Custom #${state.customSnapshots.length + 1}`,
+      overrides: {
+        gridSteps: p.gridSteps,
+        zMin: p.zMin,
+        zMax: p.zMax,
+        maxTarget: p.maxTarget,
+        minTarget: p.minTarget,
+        curvePower: p.curvePower,
+        driftPct: p.driftPct,
+        useTrendGuard: p.useTrendGuard
+      }
+    });
+    recomputeAndRender();
+  });
+
+  el("clearSnapshotsBtn").addEventListener("click", () => {
+    state.customSnapshots = [];
+    recomputeAndRender();
+  });
+
+  el("resetDefaultsBtn").addEventListener("click", (e) => {
+    e.preventDefault();
+    el("pGridSteps").value = 20;
+    el("pZMin").value = -0.5;
+    el("pZMax").value = 5.0;
+    el("pMaxTarget").value = 95;
+    el("pMinTarget").value = 5;
+    el("pCurvePower").value = 1.0;
+    el("pDrift").value = 1.5;
+    el("pStartDate").value = "2020-01-01";
+    el("pBtCapital").value = 10000;
+    el("pTrendGuard").checked = false;
+    recomputeAndRender();
+  });
+}
+
+initCoinSelect();
+bindEvents();
+loadCoinData(state.coin);
+</script>
+</body>
+</html>
